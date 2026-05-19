@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   User,
   Plus,
@@ -11,17 +12,19 @@ import {
   ArrowLeft,
   PiggyBank,
   Info,
-  PieChart as PieChartIcon
+  PieChart as PieChartIcon,
+  LogOut
 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
+import { supabase } from "@/lib/supabase";
 
 type Priority = "essentielle" | "secondaire" | "progressive";
 
 interface Expense {
-  id: number;
+  id: string;
   title: string;
   amount: number;
   priority: Priority;
@@ -29,69 +32,163 @@ interface Expense {
 }
 
 interface Budget {
-  id: number;
+  id: string;
   name: string;
   amount: number;
   expenses: Expense[];
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [selectedBudgetId, setSelectedBudgetId] = useState<number | null>(null);
+  const [selectedBudgetId, setSelectedBudgetId] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [loadingData, setLoadingData] = useState(true);
 
   useEffect(() => {
     setIsMounted(true);
+    fetchData();
   }, []);
   
+  const fetchData = async () => {
+    setLoadingData(true);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      router.push('/login');
+      return;
+    }
+    setUser(session.user);
+
+    // Fetch budgets
+    const { data: budgetsData, error: budgetsError } = await supabase
+      .from('budgets')
+      .select('*')
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: false });
+
+    if (budgetsData && budgetsData.length > 0) {
+      // Fetch expenses for these budgets
+      const { data: expensesData } = await supabase
+        .from('expenses')
+        .select('*')
+        .in('budget_id', budgetsData.map(b => b.id))
+        .order('created_at', { ascending: true });
+        
+      const formattedBudgets: Budget[] = budgetsData.map(b => ({
+        id: b.id,
+        name: b.name,
+        amount: Number(b.amount),
+        expenses: (expensesData || []).filter(e => e.budget_id === b.id).map(e => ({
+          id: e.id,
+          title: e.title,
+          amount: Number(e.amount),
+          priority: e.priority as Priority,
+          date: e.date
+        }))
+      }));
+      setBudgets(formattedBudgets);
+    }
+    setLoadingData(false);
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push('/');
+  };
+
   // States for new budget
   const [showAddBudget, setShowAddBudget] = useState(false);
   const [newBudget, setNewBudget] = useState({ name: "", amount: "" });
+  const [loadingBudget, setLoadingBudget] = useState(false);
 
   // States for new expense
   const [showAddExpense, setShowAddExpense] = useState(false);
+  const [loadingExpense, setLoadingExpense] = useState(false);
   const [newExpense, setNewExpense] = useState({
     title: "",
     amount: "",
     priority: "essentielle" as Priority,
   });
 
-  const handleCreateBudget = () => {
+  const handleCreateBudget = async () => {
     const amount = parseFloat(newBudget.amount);
-    if (newBudget.name && amount > 0) {
-      const budget: Budget = {
-        id: Date.now(),
-        name: newBudget.name,
-        amount: amount,
-        expenses: [],
-      };
-      setBudgets([...budgets, budget]);
-      setNewBudget({ name: "", amount: "" });
-      setShowAddBudget(false);
+    if (newBudget.name && amount > 0 && user) {
+      setLoadingBudget(true);
+      const { data, error } = await supabase
+        .from('budgets')
+        .insert({
+          user_id: user.id,
+          name: newBudget.name,
+          amount: amount
+        })
+        .select()
+        .single();
+
+      if (data) {
+        const budget: Budget = {
+          id: data.id,
+          name: data.name,
+          amount: Number(data.amount),
+          expenses: [],
+        };
+        setBudgets([budget, ...budgets]);
+        setNewBudget({ name: "", amount: "" });
+        setShowAddBudget(false);
+      } else if (error) {
+        console.error("Erreur création budget:", error);
+      }
+      setLoadingBudget(false);
     }
   };
 
-  const handleAddExpense = () => {
+  const handleAddExpense = async () => {
     if (newExpense.title && newExpense.amount && selectedBudgetId) {
-      const expense: Expense = {
-        id: Date.now(),
-        title: newExpense.title,
-        amount: parseFloat(newExpense.amount),
-        priority: newExpense.priority,
-        date: new Date().toISOString().split("T")[0],
-      };
-      
-      setBudgets(budgets.map(b => {
-        if (b.id === selectedBudgetId) {
-          return { ...b, expenses: [...b.expenses, expense] };
-        }
-        return b;
-      }));
-      
-      setNewExpense({ title: "", amount: "", priority: "essentielle" });
-      setShowAddExpense(false);
+      setLoadingExpense(true);
+      const { data, error } = await supabase
+        .from('expenses')
+        .insert({
+          budget_id: selectedBudgetId,
+          title: newExpense.title,
+          amount: parseFloat(newExpense.amount),
+          priority: newExpense.priority,
+          date: new Date().toISOString().split("T")[0]
+        })
+        .select()
+        .single();
+
+      if (data) {
+        const expense: Expense = {
+          id: data.id,
+          title: data.title,
+          amount: Number(data.amount),
+          priority: data.priority as Priority,
+          date: data.date,
+        };
+        
+        setBudgets(budgets.map(b => {
+          if (b.id === selectedBudgetId) {
+            return { ...b, expenses: [...b.expenses, expense] };
+          }
+          return b;
+        }));
+        
+        setNewExpense({ title: "", amount: "", priority: "essentielle" });
+        setShowAddExpense(false);
+      } else if (error) {
+        console.error("Erreur création dépense:", error);
+      }
+      setLoadingExpense(false);
     }
   };
+
+  if (loadingData) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#16A34A]"></div>
+      </div>
+    );
+  }
 
   const selectedBudget = budgets.find(b => b.id === selectedBudgetId);
 
@@ -130,11 +227,16 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-gray-50">
         <nav className="bg-white border-b border-[#E5E7EB] px-6 py-4">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <div className="text-2xl font-bold text-[#111827]">FlowBudget</div>
-            <Link href="/profile" className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827]">
-              <User className="h-5 w-5" />
-              <span className="hidden sm:inline">Profil</span>
-            </Link>
+            <Link href="/" className="text-2xl font-bold text-[#111827]">FlowBudget</Link>
+            <div className="flex items-center gap-6">
+              <Link href="/profile" className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827]">
+                <User className="h-5 w-5" />
+                <span className="hidden sm:inline">Profil</span>
+              </Link>
+              <button onClick={handleLogout} className="flex items-center gap-2 text-red-500 hover:text-red-600">
+                <LogOut className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </nav>
 
@@ -299,7 +401,7 @@ export default function DashboardPage() {
                         type="number"
                         value={newExpense.amount}
                         onChange={(e) => setNewExpense({ ...newExpense, amount: e.target.value })}
-                        placeholder="Ex: 500"
+                        placeholder="Ex: 5000"
                         className="w-full px-4 py-2 border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#16A34A]"
                       />
                     </div>
@@ -316,8 +418,10 @@ export default function DashboardPage() {
                       </select>
                     </div>
                     <div className="flex gap-2">
-                      <Button onClick={handleAddExpense} className="bg-[#16A34A] hover:bg-[#15803d]">Ajouter</Button>
-                      <Button onClick={() => setShowAddExpense(false)} variant="secondary">Annuler</Button>
+                      <Button onClick={handleAddExpense} disabled={loadingExpense} className="bg-[#16A34A] hover:bg-[#15803d]">
+                        {loadingExpense ? "Ajout..." : "Ajouter"}
+                      </Button>
+                      <Button onClick={() => setShowAddExpense(false)} variant="secondary" disabled={loadingExpense}>Annuler</Button>
                     </div>
                   </div>
                 </CardContent>
@@ -414,11 +518,16 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-white border-b border-[#E5E7EB] px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="text-2xl font-bold text-[#111827]">FlowBudget</div>
-          <Link href="/profile" className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827]">
-            <User className="h-5 w-5" />
-            <span className="hidden sm:inline">Profil</span>
-          </Link>
+          <Link href="/" className="text-2xl font-bold text-[#111827]">FlowBudget</Link>
+          <div className="flex items-center gap-6">
+            <Link href="/profile" className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827]">
+              <User className="h-5 w-5" />
+              <span className="hidden sm:inline">{user?.user_metadata?.full_name || 'Profil'}</span>
+            </Link>
+            <button onClick={handleLogout} className="flex items-center gap-2 text-red-500 hover:text-red-600">
+              <LogOut className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </nav>
 
@@ -457,16 +566,16 @@ export default function DashboardPage() {
                     type="number"
                     value={newBudget.amount}
                     onChange={(e) => setNewBudget({ ...newBudget, amount: e.target.value })}
-                    placeholder="Ex: 1500"
+                    placeholder="Ex: 150000"
                     className="w-full px-4 py-2 border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#16A34A]"
                   />
                 </div>
               </div>
               <div className="flex gap-2 mt-6">
-                <Button onClick={handleCreateBudget} className="bg-[#16A34A] hover:bg-[#15803d]">
-                  Créer
+                <Button onClick={handleCreateBudget} disabled={loadingBudget} className="bg-[#16A34A] hover:bg-[#15803d]">
+                  {loadingBudget ? 'Création...' : 'Créer'}
                 </Button>
-                <Button onClick={() => setShowAddBudget(false)} variant="secondary">
+                <Button onClick={() => setShowAddBudget(false)} variant="secondary" disabled={loadingBudget}>
                   Annuler
                 </Button>
               </div>
@@ -542,3 +651,4 @@ export default function DashboardPage() {
     </div>
   );
 }
+

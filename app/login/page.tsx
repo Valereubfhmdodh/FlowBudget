@@ -1,40 +1,94 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { Eye, EyeOff } from 'lucide-react';
 
 export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      setError("Email ou mot de passe incorrect.");
+      setLoading(false);
+    } else {
+      router.push('/dashboard');
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center px-6 py-12">
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-6 py-12">
       <Card className="w-full max-w-[400px]">
         <CardContent className="p-8">
           <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-[#111827] mb-2">Welcome back</h1>
-            <p className="text-[#6B7280]">Sign in to your account</p>
+            <h1 className="text-2xl font-bold text-[#111827] mb-2">Bon retour</h1>
+            <p className="text-[#6B7280]">Connectez-vous à votre compte</p>
           </div>
 
-          <form className="space-y-4">
-            <Input
-              type="email"
-              label="Email"
-              placeholder="you@example.com"
-              required
-            />
-            <Input
-              type="password"
-              label="Password"
-              placeholder="••••••••"
-              required
-            />
-            <Button className="w-full">Login</Button>
+          {error && (
+            <div className="bg-red-50 text-red-500 p-3 rounded-md mb-4 text-sm">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-[#111827] mb-1">Email</label>
+              <Input
+                type="email"
+                placeholder="vous@exemple.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-[#111827] mb-1">Mot de passe</label>
+              <Input
+                type={showPassword ? "text" : "password"}
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="text-gray-500 hover:text-gray-700 focus:outline-none"
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                }
+              />
+            </div>
+            <Button type="submit" className="w-full bg-[#16A34A] hover:bg-[#15803d]" disabled={loading}>
+              {loading ? 'Connexion en cours...' : 'Se connecter'}
+            </Button>
           </form>
 
           <p className="text-center mt-6 text-[#6B7280]">
-            Don't have an account?{' '}
+            Vous n'avez pas de compte ?{' '}
             <Link href="/signup" className="text-[#16A34A] font-medium hover:underline">
-              Sign up
+              S'inscrire
             </Link>
           </p>
         </CardContent>

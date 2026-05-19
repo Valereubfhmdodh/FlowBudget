@@ -12,7 +12,7 @@ export default function ProfilePage() {
       {/* Navbar */}
       <nav className="bg-white border-b border-[#E5E7EB] px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="text-2xl font-bold text-[#111827]">FlowBudget</div>
+          <Link href="/" className="text-2xl font-bold text-[#111827]">FlowBudget</Link>
           <div className="flex items-center gap-6">
             <Link href="/dashboard" className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827]">
               <LayoutDashboard className="h-5 w-5" />

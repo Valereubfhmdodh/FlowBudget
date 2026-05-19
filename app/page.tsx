@@ -10,82 +10,14 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Navbar } from '@/components/Navbar';
 import { Card, CardContent } from "@/components/ui/card";
 import { useState } from "react";
 
 export default function LandingPage() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
   return (
     <div className="min-h-screen bg-white">
-      {/* Navbar */}
-      <nav className="flex items-center justify-between px-6 py-4 max-w-7xl mx-auto">
-        <div className="text-2xl font-bold text-[#111827]">FlowBudget</div>
-
-        {/* Desktop Menu */}
-        <div className="hidden md:flex items-center gap-6">
-          <Link
-            href="/pricing"
-            className="text-[#111827] hover:text-[#16A34A] transition-colors"
-          >
-            Tarifs
-          </Link>
-          <Link
-            href="/contact"
-            className="text-[#111827] hover:text-[#16A34A] transition-colors"
-          >
-            Contact
-          </Link>
-          <div className="flex gap-4">
-            <Link href="/login">
-              <Button variant="secondary">Connexion</Button>
-            </Link>
-            <Link href="/signup">
-              <Button>Commencer</Button>
-            </Link>
-          </div>
-        </div>
-
-        {/* Mobile Menu Button */}
-        <button
-          className="md:hidden"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-        >
-          {mobileMenuOpen ? (
-            <X className="h-6 w-6" />
-          ) : (
-            <Menu className="h-6 w-6" />
-          )}
-        </button>
-      </nav>
-
-      {/* Mobile Menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden px-6 py-4 bg-white border-t border-gray-200">
-          <div className="flex flex-col gap-4">
-            <Link
-              href="/pricing"
-              className="text-[#111827] hover:text-[#16A34A] transition-colors"
-            >
-              Tarifs
-            </Link>
-            <Link
-              href="/contact"
-              className="text-[#111827] hover:text-[#16A34A] transition-colors"
-            >
-              Contact
-            </Link>
-            <Link href="/login">
-              <Button variant="secondary" className="w-full">
-                Connexion
-              </Button>
-            </Link>
-            <Link href="/signup">
-              <Button className="w-full">Commencer</Button>
-            </Link>
-          </div>
-        </div>
-      )}
+      <Navbar />
 
       {/* Hero Section */}
       <section className="px-6 py-20 max-w-7xl mx-auto">
